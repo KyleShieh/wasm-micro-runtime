@@ -20,6 +20,7 @@
 #endif
 
 static NativeSymbolsList g_native_symbols_list = NULL;
+static GlobalResolverList g_global_resolvers_list = NULL;
 
 #if WASM_ENABLE_LIBC_WASI != 0
 static void *g_wasi_context_key;
@@ -314,6 +315,78 @@ wasm_native_unregister_natives(const char *module_name,
     prevp = &g_native_symbols_list;
     while ((node = *prevp) != NULL) {
         if (node->native_symbols == native_symbols
+            && !strcmp(node->module_name, module_name)) {
+            *prevp = node->next;
+            wasm_runtime_free(node);
+            return true;
+        }
+        prevp = &node->next;
+    }
+    return false;
+}
+
+WASMValue *
+wasm_resolve_global(const char *module_name, const char *global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                    uint32 global_name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                    WASMRefType *ref_type,
+#endif
+                    uint8 val_type, uint8 is_mutable)
+{
+    GlobalResolverNode *node, *node_next;
+    WASMValue *rv = NULL;
+
+    node = g_global_resolvers_list;
+    while (node) {
+        node_next = node->next;
+        if (!strcmp(node->module_name, module_name)) {
+            if ((rv = node->resolver(global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                                     global_name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                                     ref_type,
+#endif
+                                     val_type, is_mutable)))
+                break;
+        }
+        node = node_next;
+    }
+
+    return rv;
+}
+
+bool
+wasm_register_global_resolver(const char *module_name,
+                              wasm_global_resolver_t resolver)
+{
+    GlobalResolverNode *node;
+
+    if (!(node = wasm_runtime_malloc(sizeof(GlobalResolverNode))))
+        return false;
+
+    node->module_name = module_name;
+    node->resolver = resolver;
+
+    node->next = g_global_resolvers_list;
+    g_global_resolvers_list = node;
+
+    return true;
+}
+
+bool
+wasm_unregister_global_resolver(const char *module_name,
+                                wasm_global_resolver_t resolver)
+{
+
+    GlobalResolverNode **prevp;
+    GlobalResolverNode *node;
+
+    prevp = &g_global_resolvers_list;
+    while ((node = *prevp) != NULL) {
+        if (node->resolver == resolver
             && !strcmp(node->module_name, module_name)) {
             *prevp = node->next;
             wasm_runtime_free(node);

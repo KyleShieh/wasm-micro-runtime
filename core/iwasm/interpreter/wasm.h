@@ -1197,6 +1197,15 @@ typedef struct WASMBranchBlock {
 #endif
 } WASMBranchBlock;
 
+typedef WASMValue *(*wasm_global_resolver_t)(const char *name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                                             uint32 name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                                             WASMRefType *ref_type,
+#endif
+                                             uint8 val_type, uint8 is_mutable);
+
 /**
  * Align an unsigned value on a alignment boundary.
  *

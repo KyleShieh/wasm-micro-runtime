@@ -2298,6 +2298,24 @@ load_import_globals(const uint8 **p_buf, const uint8 *buf_end,
         import_globals[i].is_linked = false;
 #endif
 
+        /* Call custom globals resolver */
+        if (!import_globals[i].is_linked) {
+            WASMValue *linked_data = wasm_resolve_global(
+                import_globals[i].module_name, import_globals[i].global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                import_globals[i].global_name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                NULL,
+#endif
+                import_globals[i].type.val_type,
+                import_globals[i].type.is_mutable);
+            if (linked_data) {
+                import_globals[i].global_data_linked = *linked_data;
+                import_globals[i].is_linked = true;
+            }
+        }
+
         import_globals[i].size =
             wasm_value_type_size(import_globals[i].type.val_type);
         import_globals[i].data_offset = data_offset;

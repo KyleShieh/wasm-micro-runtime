@@ -3326,6 +3326,26 @@ load_global_import(const uint8 **p_buf, const uint8 *buf_end,
         global->is_linked = true;
     }
 #endif
+
+    /* Call custom globals resolver */
+    if (!global->is_linked) {
+        WASMValue *linked_data =
+            wasm_resolve_global(sub_module_name, global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                                global_name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                                &ref_type,
+#endif
+                                declare_type, declare_mutable);
+        if (linked_data) {
+            global->type.val_type = declare_type;
+            global->type.is_mutable = declare_mutable;
+            global->global_data_linked = *linked_data;
+            global->is_linked = true;
+        }
+    }
+
 #if WASM_ENABLE_MULTI_MODULE != 0
     if (!global->is_linked
         && !wasm_runtime_is_built_in_module(sub_module_name)) {
@@ -4390,7 +4410,8 @@ load_global_section(const uint8 *buf, const uint8 *buf_end, WASMModule *module,
                             ->globals[global_idx - module->import_global_count]
                             .ref_type;
                 }
-                if (!wasm_reftype_is_subtype_of(
+                if (global->ref_type
+                    && !wasm_reftype_is_subtype_of(
                         global_type, global_ref_type, global->type.val_type,
                         global->ref_type, module->types, module->type_count)) {
                     set_error_buf(error_buf, error_buf_size, "type mismatch");

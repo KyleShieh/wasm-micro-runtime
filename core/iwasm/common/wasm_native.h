@@ -22,6 +22,12 @@ typedef struct NativeSymbolsNode {
     bool call_conv_raw;
 } NativeSymbolsNode, *NativeSymbolsList;
 
+typedef struct GlobalResolverNode {
+    struct GlobalResolverNode *next;
+    const char *module_name;
+    wasm_global_resolver_t resolver;
+} GlobalResolverNode, *GlobalResolverList;
+
 /**
  * Lookup global variable of a given import global
  * from libc builtin globals
@@ -68,6 +74,24 @@ wasm_native_register_natives_raw(const char *module_name,
 bool
 wasm_native_unregister_natives(const char *module_name,
                                NativeSymbol *native_symbols);
+
+WASMValue *
+wasm_resolve_global(const char *module_name, const char *global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                    uint32 global_name_len,
+#endif
+#if WASM_ENABLE_GC != 0
+                    WASMRefType *ref_type,
+#endif
+                    uint8 val_type, uint8 is_mutable);
+
+bool
+wasm_register_global_resolver(const char *module_name,
+                              wasm_global_resolver_t resolver);
+
+bool
+wasm_unregister_global_resolver(const char *module_name,
+                                wasm_global_resolver_t resolver);
 
 #if WASM_ENABLE_MODULE_INST_CONTEXT != 0
 struct WASMModuleInstanceCommon;
