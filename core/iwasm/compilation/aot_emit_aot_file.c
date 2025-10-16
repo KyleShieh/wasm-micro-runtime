@@ -653,7 +653,11 @@ get_import_global_size(AOTCompContext *comp_ctx, AOTImportGlobal *import_global)
     uint32 size = (uint32)sizeof(uint8) * 2
                   + get_string_size(comp_ctx, import_global->module_name);
     size = align_uint(size, 2);
+#if WASM_SUPPORT_NUL_IN_STRING == 0
     size += get_string_size(comp_ctx, import_global->global_name);
+#else
+    size += (uint32)sizeof(uint16) + import_global->global_name_len;
+#endif
     return size;
 }
 
@@ -2282,7 +2286,16 @@ aot_emit_import_global_info(uint8 *buf, uint8 *buf_end, uint32 *p_offset,
         EMIT_U8(import_global->type.is_mutable);
         EMIT_STR(import_global->module_name);
         offset = align_uint(offset, 2);
+#if WASM_SUPPORT_NUL_IN_STRING == 0
         EMIT_STR(import_global->global_name);
+#else
+        if (import_global->global_name_len > UINT16_MAX) {
+            aot_set_last_error("import global name is too long");
+            return false;
+        }
+        EMIT_U16((uint16)import_global->global_name_len);
+        EMIT_BUF(import_global->global_name, import_global->global_name_len);
+#endif
     }
 
     if (offset - *p_offset

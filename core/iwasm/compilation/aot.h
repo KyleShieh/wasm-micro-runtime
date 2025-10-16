@@ -142,6 +142,9 @@ typedef struct AOTTableInitData {
 typedef struct AOTImportGlobal {
     char *module_name;
     char *global_name;
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+    uint32 global_name_len;
+#endif
     WASMGlobalType type;
     uint32 size;
     /* The data offset of current global in global data */

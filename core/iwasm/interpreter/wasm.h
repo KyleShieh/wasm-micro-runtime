@@ -645,6 +645,9 @@ typedef struct WASMGlobalType {
 typedef struct WASMGlobalImport {
     char *module_name;
     char *field_name;
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+    uint32 field_name_len;
+#endif
     WASMGlobalType type;
     bool is_linked;
     /* global data after linked */
@@ -854,6 +857,9 @@ typedef struct WASIArguments {
 typedef struct StringNode {
     struct StringNode *next;
     char *str;
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+    uint32 str_len;
+#endif
 } StringNode, *StringList;
 
 typedef struct BrTableCache {

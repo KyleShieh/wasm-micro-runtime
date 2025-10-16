@@ -236,6 +236,9 @@ aot_create_import_globals(const WASMModule *module, bool gc_enabled,
         WASMGlobalImport *import_global = &module->import_globals[i].u.global;
         import_globals[i].module_name = import_global->module_name;
         import_globals[i].global_name = import_global->field_name;
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+        import_globals[i].global_name_len = import_global->field_name_len;
+#endif
         import_globals[i].type.val_type = import_global->type.val_type;
         import_globals[i].type.is_mutable = import_global->type.is_mutable;
         import_globals[i].global_data_linked =

@@ -1886,8 +1886,15 @@ check_linked_symbol(AOTModule *module, char *error_buf, uint32 error_buf_size)
         AOTImportGlobal *global = module->import_globals + i;
         if (!global->is_linked) {
             set_error_buf_v(error_buf, error_buf_size,
+#if WASM_ENABLE_MULTI_MODULE == 0
                             "failed to link import global (%s, %s)",
-                            global->module_name, global->global_name);
+                            global->module_name, global->global_name
+#else
+                            "failed to link import global (%s, %.*s)",
+                            global->module_name, global->global_name_len,
+                            global->global_name
+#endif
+            );
             return false;
         }
     }

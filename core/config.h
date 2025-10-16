@@ -736,4 +736,8 @@ unless used elsewhere */
 #define WASM_ENABLE_EXTENDED_CONST_EXPR 0
 #endif
 
+#ifndef WASM_SUPPORT_NUL_IN_STRING
+#define WASM_SUPPORT_NUL_IN_STRING 1
+#endif
+
 #endif /* end of _CONFIG_H_ */

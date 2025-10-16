@@ -3255,7 +3255,11 @@ fail:
 static bool
 load_global_import(const uint8 **p_buf, const uint8 *buf_end,
                    WASMModule *parent_module, char *sub_module_name,
-                   char *global_name, WASMGlobalImport *global, char *error_buf,
+                   char *global_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                   uint32 global_name_len,
+#endif
+                   WASMGlobalImport *global, char *error_buf,
                    uint32 error_buf_size)
 {
     const uint8 *p = *p_buf, *p_end = buf_end;
@@ -3344,6 +3348,9 @@ load_global_import(const uint8 **p_buf, const uint8 *buf_end,
 
     global->module_name = sub_module_name;
     global->field_name = global_name;
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+    global->field_name_len = global_name_len;
+#endif
     global->type.val_type = declare_type;
     global->type.is_mutable = (declare_mutable == 1);
 
@@ -3755,9 +3762,12 @@ load_import_section(const uint8 *buf, const uint8 *buf_end, WASMModule *module,
                 case IMPORT_KIND_GLOBAL: /* import global */
                     bh_assert(import_globals);
                     import = import_globals++;
-                    if (!load_global_import(&p, p_end, module, sub_module_name,
-                                            field_name, &import->u.global,
-                                            error_buf, error_buf_size)) {
+                    if (!load_global_import(
+                            &p, p_end, module, sub_module_name, field_name,
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+                            name_len,
+#endif
+                            &import->u.global, error_buf, error_buf_size)) {
                         return false;
                     }
                     break;

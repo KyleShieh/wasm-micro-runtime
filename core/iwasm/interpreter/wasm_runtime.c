@@ -1991,8 +1991,15 @@ check_linked_symbol(WASMModuleInstance *module_inst, char *error_buf,
             return false;
 #else
             set_error_buf_v(error_buf, error_buf_size,
+#if WASM_SUPPORT_NUL_IN_STRING == 0
                             "failed to link import global (%s, %s)",
-                            global->module_name, global->field_name);
+                            global->module_name, global->field_name
+#else
+                            "failed to link import global (%s, %.*s)",
+                            global->module_name, global->field_name_len,
+                            global->field_name
+#endif
+            );
             return false;
 #endif /* WASM_ENABLE_SPEC_TEST != 0 */
         }
@@ -4187,8 +4194,12 @@ wasm_get_module_mem_consumption(const WASMModule *module,
         StringNode *node = module->const_str_list, *node_next;
         while (node) {
             node_next = node->next;
+#if WASM_SUPPORT_NUL_IN_STRING == 0
             mem_conspn->const_strs_size +=
                 sizeof(StringNode) + strlen(node->str) + 1;
+#else
+            mem_conspn->const_strs_size += sizeof(StringNode) + node->str_len;
+#endif
             node = node_next;
         }
     }
@@ -5004,12 +5015,14 @@ wasm_check_utf8_str(const uint8 *str, uint32 len)
     while (p < p_end) {
         chr = *p;
 
+#if WASM_SUPPORT_NUL_IN_STRING == 0
         if (chr == 0) {
             LOG_WARNING(
                 "LIMITATION: a string which contains '\\00' is unsupported");
             return false;
         }
-        else if (chr < 0x80) {
+#endif
+        if (chr < 0x80) {
             p++;
         }
         else if (chr >= 0xC2 && chr <= 0xDF && p + 1 < p_end) {
@@ -5080,6 +5093,7 @@ wasm_const_str_list_insert(const uint8 *str, uint32 len, WASMModule *module,
         return "";
     }
     else if (is_load_from_file_buf) {
+        // TODO: WASM_SUPPORT_NUL_IN_STRING: drop
         /* As the file buffer can be referred to after loading, we use
            the previous byte of leb encoded size to adjust the string:
            move string 1 byte backward and then append '\0' */
@@ -5092,8 +5106,14 @@ wasm_const_str_list_insert(const uint8 *str, uint32 len, WASMModule *module,
     /* Search const str list */
     node = module->const_str_list;
     while (node) {
+        uint32 str_len;
         node_next = node->next;
-        if (strlen(node->str) == len && !memcmp(node->str, str, len))
+#if WASM_SUPPORT_NUL_IN_STRING == 0
+        str_len = strlen(node->str);
+#else
+        str_len = node->str_len;
+#endif
+        if (str_len == len && !memcmp(node->str, str, len))
             break;
         node = node_next;
     }
@@ -5102,6 +5122,7 @@ wasm_const_str_list_insert(const uint8 *str, uint32 len, WASMModule *module,
         return node->str;
     }
 
+    // TODO: WASM_SUPPORT_NUL_IN_STRING: drop len + 1
     if (!(node = runtime_malloc(sizeof(StringNode) + len + 1, error_buf,
                                 error_buf_size))) {
         return NULL;
@@ -5110,6 +5131,9 @@ wasm_const_str_list_insert(const uint8 *str, uint32 len, WASMModule *module,
     node->str = ((char *)node) + sizeof(StringNode);
     bh_memcpy_s(node->str, len + 1, str, len);
     node->str[len] = '\0';
+#if WASM_SUPPORT_NUL_IN_STRING != 0
+    node->str_len = len;
+#endif
 
     if (!module->const_str_list) {
         /* set as head */

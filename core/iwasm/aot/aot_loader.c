@@ -194,12 +194,20 @@ GET_U16_FROM_ADDR(const uint8 *p)
         p += len;                            \
     } while (0)
 
-#define read_string(p, p_end, str)                                      \
-    do {                                                                \
-        if (!(str = load_string((uint8 **)&p, p_end, module,            \
-                                is_load_from_file_buf, true, error_buf, \
-                                error_buf_size)))                       \
-            goto fail;                                                  \
+#define read_string(p, p_end, str)                                            \
+    do {                                                                      \
+        if (!(str = load_string((uint8 **)&p, p_end, module,                  \
+                                is_load_from_file_buf, true, NULL, error_buf, \
+                                error_buf_size)))                             \
+            goto fail;                                                        \
+    } while (0)
+
+#define read_string_len(p, p_end, str, len)                                  \
+    do {                                                                     \
+        if (!(str = load_string((uint8 **)&p, p_end, module,                 \
+                                is_load_from_file_buf, true, len, error_buf, \
+                                error_buf_size)))                            \
+            goto fail;                                                       \
     } while (0)
 
 #else /* else of (WASM_ENABLE_WORD_ALIGN_READ != 0) */
@@ -230,12 +238,20 @@ GET_U16_FROM_ADDR(const uint8 *p)
         p += len;                            \
     } while (0)
 
-#define read_string(p, p_end, str)                                \
-    do {                                                          \
-        if (!(str = load_string((uint8 **)&p, p_end, module,      \
-                                is_load_from_file_buf, error_buf, \
-                                error_buf_size)))                 \
-            goto fail;                                            \
+#define read_string(p, p_end, str)                                      \
+    do {                                                                \
+        if (!(str = load_string((uint8 **)&p, p_end, module,            \
+                                is_load_from_file_buf, NULL, error_buf, \
+                                error_buf_size)))                       \
+            goto fail;                                                  \
+    } while (0)
+
+#define read_string_len(p, p_end, str, len)                            \
+    do {                                                               \
+        if (!(str = load_string((uint8 **)&p, p_end, module,           \
+                                is_load_from_file_buf, len, error_buf, \
+                                error_buf_size)))                      \
+            goto fail;                                                 \
     } while (0)
 
 #endif /* end of (WASM_ENABLE_WORD_ALIGN_READ != 0) */
@@ -343,7 +359,7 @@ load_string(uint8 **p_buf, const uint8 *buf_end, AOTModule *module,
 #if (WASM_ENABLE_WORD_ALIGN_READ != 0)
             bool is_vram_word_align,
 #endif
-            char *error_buf, uint32 error_buf_size)
+            uint32 *length, char *error_buf, uint32 error_buf_size)
 {
     uint8 *p = *p_buf;
     const uint8 *p_end = buf_end;
@@ -366,11 +382,13 @@ load_string(uint8 **p_buf, const uint8 *buf_end, AOTModule *module,
     }
 #endif
     else if (is_load_from_file_buf) {
+#if WASM_SUPPORT_NUL_IN_STRING == 0
         /* The string is always terminated with '\0', use it directly.
          * In this case, the file buffer can be referred to after loading.
          */
         if (p[str_len - 1] != '\0')
             goto fail;
+#endif
 
         str = (char *)p;
     }
@@ -378,8 +396,10 @@ load_string(uint8 **p_buf, const uint8 *buf_end, AOTModule *module,
         /* Load from sections, the file buffer cannot be referred to
            after loading, we must create another string and insert it
            into const string set */
+#if WASM_SUPPORT_NUL_IN_STRING == 0
         if (p[str_len - 1] != '\0')
             goto fail;
+#endif
 
         if (!(str = aot_const_str_set_insert((uint8 *)p, str_len, module,
 #if (WASM_ENABLE_WORD_ALIGN_READ != 0)
@@ -392,6 +412,8 @@ load_string(uint8 **p_buf, const uint8 *buf_end, AOTModule *module,
     p += str_len;
 
     *p_buf = p;
+    if (length)
+        *length = str_len;
     return str;
 fail:
     return NULL;
@@ -2246,7 +2268,12 @@ load_import_globals(const uint8 **p_buf, const uint8 *buf_end,
         read_uint8(buf, buf_end, import_globals[i].type.val_type);
         read_uint8(buf, buf_end, import_globals[i].type.is_mutable);
         read_string(buf, buf_end, import_globals[i].module_name);
+#if WASM_SUPPORT_NUL_IN_STRING == 0
         read_string(buf, buf_end, import_globals[i].global_name);
+#else
+        read_string_len(buf, buf_end, import_globals[i].global_name,
+                        &import_globals[i].global_name_len);
+#endif
 
         if (!is_valid_value_type(import_globals[i].type.val_type)) {
             return false;
